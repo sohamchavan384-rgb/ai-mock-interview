@@ -22,16 +22,17 @@ export default function Hero() {
   const rawX = useMotionValue(0);
   const rawY = useMotionValue(0);
 
+  // Faster, more responsive mouse-follow movement
   const robotX = useSpring(rawX, {
-    stiffness: 65,
-    damping: 22,
-    mass: 0.8,
+    stiffness: 130,
+    damping: 18,
+    mass: 0.45,
   });
 
   const robotY = useSpring(rawY, {
-    stiffness: 65,
-    damping: 22,
-    mass: 0.8,
+    stiffness: 130,
+    damping: 18,
+    mass: 0.45,
   });
 
   function handleMouseMove(event: MouseEvent<HTMLElement>) {
@@ -189,7 +190,7 @@ export default function Hero() {
               reduceMotion
                 ? undefined
                 : {
-                    duration: 5,
+                    duration: 2.5,
                     repeat: Infinity,
                     ease: "easeInOut",
                   }
