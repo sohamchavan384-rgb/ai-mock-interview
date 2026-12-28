@@ -108,6 +108,8 @@ type AvatarStageProps = {
   speaking: boolean;
   audioEnabled: boolean;
   voiceStatus: string;
+  candidateName: string;
+  onCandidateNameChange: (name: string) => void;
   onStart: () => void;
 };
 
@@ -116,6 +118,8 @@ function AvatarStage({
   speaking,
   audioEnabled,
   voiceStatus,
+  candidateName,
+  onCandidateNameChange,
   onStart,
 }: AvatarStageProps) {
   const [fullscreen, setFullscreen] = useState(false);
@@ -186,24 +190,59 @@ function AvatarStage({
       </button>
 
       {!audioEnabled && (
-        <div className="absolute bottom-16 left-1/2 z-20 w-[calc(100%-40px)] max-w-sm -translate-x-1/2 rounded-2xl border border-[#00FF88]/20 bg-[#080D14]/95 p-5 text-center shadow-2xl">
-          <Volume2 size={22} className="mx-auto text-[#00FF88]" />
+        <div className="absolute bottom-10 left-1/2 z-20 w-[calc(100%-32px)] max-w-sm -translate-x-1/2 rounded-2xl border border-[#00FF88]/20 bg-[#080D14]/95 p-5 text-left shadow-2xl sm:bottom-16 sm:p-6">
+          <div className="flex items-center justify-center">
+            <div className="flex h-11 w-11 items-center justify-center rounded-full border border-[#00FF88]/20 bg-[#00FF88]/10">
+              <Volume2 size={21} className="text-[#00FF88]" />
+            </div>
+          </div>
 
-          <p className="mt-3 text-sm font-semibold">
-            Start your interviewer
+          <p className="mt-3 text-center text-base font-semibold">
+            Welcome to your interview
           </p>
 
-          <p className="mt-2 text-xs leading-5 text-[#A1A7B3]">
-            Connect and begin your mock interview.
+          <p className="mt-2 text-center text-xs leading-5 text-[#A1A7B3]">
+            Enter your name to personalize your interview experience.
           </p>
+
+          <label
+            htmlFor="candidate-name"
+            className="mt-4 block text-xs font-semibold text-[#C1C7D0]"
+          >
+            Your name
+          </label>
+
+          <input
+            id="candidate-name"
+            type="text"
+            autoComplete="name"
+            maxLength={80}
+            required
+            value={candidateName}
+            onChange={(event) => onCandidateNameChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && candidateName.trim()) {
+                event.preventDefault();
+                onStart();
+              }
+            }}
+            placeholder="Enter your full name"
+            className="mt-2 w-full rounded-xl border border-[#303B47] bg-[#0D1118] px-4 py-3 text-sm text-white outline-none transition placeholder:text-[#68717E] focus:border-[#00FF88]/60"
+          />
 
           <button
+            type="button"
             onClick={onStart}
-            className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#00FF88] py-3 text-xs font-bold text-[#050608] hover:bg-[#00e67a]"
+            disabled={!candidateName.trim()}
+            className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#00FF88] py-3 text-xs font-bold text-[#050608] transition hover:bg-[#00e67a] disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Volume2 size={15} />
-            Start interviewer
+            Start My Interview
           </button>
+
+          <p className="mt-3 text-center text-[10px] leading-4 text-[#707783]">
+            Your interviewer will address you by name.
+          </p>
         </div>
       )}
 
@@ -247,6 +286,7 @@ function wait(ms: number) {
 ========================================================= */
 
 export default function InterviewPage() {
+  const [candidateName, setCandidateName] = useState("");
   const [questions, setQuestions] = useState(initialQuestions);
   const [currentQuestion, setCurrentQuestion] = useState(0);
   const [elapsed, setElapsed] = useState(0);
@@ -495,6 +535,9 @@ export default function InterviewPage() {
   const startInterview = useCallback(async () => {
     if (audioEnabled || voiceLoading || ended || ending) return;
 
+    const name = candidateName.trim();
+    if (!name) return;
+
     // Reset the end guard for this session.
     endingRef.current = false;
 
@@ -615,7 +658,7 @@ export default function InterviewPage() {
       setProcessing(true);
 
       await session.send(
-        "Begin the mock interview now. Greet me briefly, introduce yourself as my interviewer, and ask your first introductory interview question. Speak naturally and wait for my response."
+        `Begin the mock interview now. The candidate's name is ${name}. Greet ${name} naturally by name, introduce yourself briefly as the interviewer, and ask the first introductory interview question: "Tell me about yourself and walk me through your background." Use the candidate's name naturally, but do not repeat it excessively. Speak professionally and conversationally, then stop and wait for the candidate's response.`
       );
     } catch (error) {
       console.error("Interview startup error:", error);
@@ -644,7 +687,7 @@ export default function InterviewPage() {
           : "Could not start the interviewer."
       );
     }
-  }, [audioEnabled, voiceLoading, ended, ending, receiveLiveEvents]);
+  }, [audioEnabled, voiceLoading, ended, ending, receiveLiveEvents, candidateName]);
 
   /* -------------------------------------------------------
      REPEAT QUESTION
@@ -1041,6 +1084,8 @@ export default function InterviewPage() {
               speaking={speaking}
               audioEnabled={audioEnabled}
               voiceStatus={voiceStatus}
+              candidateName={candidateName}
+              onCandidateNameChange={setCandidateName}
               onStart={startInterview}
             />
 
