@@ -1,4 +1,3 @@
-
 "use client";
 
 import {
@@ -9,6 +8,8 @@ import {
   type FormEvent,
   type RefObject,
 } from "react";
+
+import { useRouter } from "next/navigation";
 
 import { GoogleGenAI, InteractionWebRTCTransport } from "@google/genai";
 
@@ -82,19 +83,24 @@ const initialQuestions: InterviewQuestion[] = [
   {
     category: "Behavioural",
     difficulty: "Medium",
-    question: "Tell me about a challenging situation you faced and how you handled it.",
-    guidance: "Consider using the STAR method: Situation, Task, Action, Result.",
+    question:
+      "Tell me about a challenging situation you faced and how you handled it.",
+    guidance:
+      "Consider using the STAR method: Situation, Task, Action, Result.",
   },
   {
     category: "Problem Solving",
     difficulty: "Medium",
-    question: "How do you approach a problem when you don't immediately know the solution?",
-    guidance: "Explain how you break down problems and evaluate possible solutions.",
+    question:
+      "How do you approach a problem when you don't immediately know the solution?",
+    guidance:
+      "Explain how you break down problems and evaluate possible solutions.",
   },
   {
     category: "Career Goals",
     difficulty: "Easy",
-    question: "Where do you see yourself professionally in the next three to five years?",
+    question:
+      "Where do you see yourself professionally in the next three to five years?",
     guidance: "Connect your goals with the skills you want to develop.",
   },
 ];
@@ -286,6 +292,8 @@ function wait(ms: number) {
 ========================================================= */
 
 export default function InterviewPage() {
+  const router = useRouter();
+
   const [candidateName, setCandidateName] = useState("");
   const [questions, setQuestions] = useState(initialQuestions);
   const [currentQuestion, setCurrentQuestion] = useState(0);
@@ -308,7 +316,6 @@ export default function InterviewPage() {
 
   const [ended, setEnded] = useState(false);
   const [ending, setEnding] = useState(false);
-  const [evaluationLoading, setEvaluationLoading] = useState(false);
   const [submittedCount, setSubmittedCount] = useState(0);
   const [liveCaption, setLiveCaption] = useState("");
 
@@ -316,10 +323,6 @@ export default function InterviewPage() {
   const [hint, setHint] = useState("");
   const [hintLoading, setHintLoading] = useState(false);
   const [hintError, setHintError] = useState("");
-
-  const [finalEvaluation, setFinalEvaluation] =
-    useState<FinalEvaluation | null>(null);
-  const [evaluationError, setEvaluationError] = useState("");
 
   const avatarRef = useRef<TalkingAvatar | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -538,7 +541,6 @@ export default function InterviewPage() {
     const name = candidateName.trim();
     if (!name) return;
 
-    // Reset the end guard for this session.
     endingRef.current = false;
 
     setVoiceError("");
@@ -687,7 +689,14 @@ export default function InterviewPage() {
           : "Could not start the interviewer."
       );
     }
-  }, [audioEnabled, voiceLoading, ended, ending, receiveLiveEvents, candidateName]);
+  }, [
+    audioEnabled,
+    voiceLoading,
+    ended,
+    ending,
+    receiveLiveEvents,
+    candidateName,
+  ]);
 
   /* -------------------------------------------------------
      REPEAT QUESTION
@@ -849,30 +858,25 @@ export default function InterviewPage() {
   }, [muted, audioEnabled, ended]);
 
   /* -------------------------------------------------------
-     END INTERVIEW AND EVALUATE
+     END INTERVIEW AND CONNECT TO ANALYSIS PAGE
   ------------------------------------------------------- */
 
   const endInterview = useCallback(async () => {
-    // Prevent multiple clicks from starting multiple evaluations.
     if (endingRef.current || ended) return;
 
     endingRef.current = true;
 
     setEnding(true);
-    setEvaluationLoading(true);
-    setEvaluationError("");
-    setFinalEvaluation(null);
-
     setProcessing(false);
     setSpeaking(false);
     setVoiceStatus("ENDING INTERVIEW...");
 
     const session = sessionRef.current;
 
-    // Capture the transcript before shutting down the connection.
+    // Capture the transcript before closing the live session.
     const completeHistory = [...historyRef.current];
 
-    // Stop local media immediately.
+    // Stop local media.
     micStream.current?.getTracks().forEach((track) => track.stop());
     cameraStream.current?.getTracks().forEach((track) => track.stop());
 
@@ -890,22 +894,18 @@ export default function InterviewPage() {
     setCameraEnabled(false);
     setAudioEnabled(false);
 
-    // Display the completed screen without waiting for the connection.
     setEnded(true);
 
-    // Complete the session with a strict time limit.
+    // Complete the live session with a short timeout.
     if (session) {
       try {
-        await Promise.race([
-          session.complete(),
-          wait(1500),
-        ]);
+        await Promise.race([session.complete(), wait(1500)]);
       } catch (error) {
         console.warn("Session completion warning:", error);
       }
     }
 
-    // Detach the avatar and clear connection references.
+    // Clean up avatar and connection references.
     try {
       avatarRef.current?.detachStream();
     } catch (error) {
@@ -923,7 +923,9 @@ export default function InterviewPage() {
 
     setVoiceStatus("GENERATING YOUR SCORECARD...");
 
-    // Generate the evaluation independently of session completion.
+    let evaluation: FinalEvaluation | null = null;
+    let evaluationError = "";
+
     try {
       if (completeHistory.length === 0) {
         throw new Error(
@@ -951,20 +953,44 @@ export default function InterviewPage() {
         );
       }
 
-      setFinalEvaluation(result as FinalEvaluation);
+      evaluation = result as FinalEvaluation;
     } catch (error) {
       console.error("Final evaluation error:", error);
 
-      setEvaluationError(
+      evaluationError =
         error instanceof Error
           ? error.message
-          : "Your scorecard could not be generated."
+          : "Your scorecard could not be generated.";
+    }
+
+    // Save everything required by the separate analysis page.
+    try {
+      sessionStorage.setItem(
+        "interviewAnalysis",
+        JSON.stringify({
+          evaluation,
+          evaluationError,
+          history: completeHistory,
+          elapsedSeconds: elapsed,
+          questionCount: currentQuestion + 1,
+          candidateName: candidateName.trim(),
+        })
       );
-    } finally {
-      setEvaluationLoading(false);
+
+      // Navigate to the separate analysis page.
+      router.push("/interview/analysis");
+    } catch (error) {
+      console.error("Could not save interview analysis:", error);
+
+      setVoiceStatus("COULD NOT OPEN ANALYSIS");
+
+      console.error(
+  "Your interview ended, but the analysis data could not be saved in this browser."
+);
+
       setEnding(false);
     }
-  }, [ended, elapsed, currentQuestion]);
+  }, [ended, elapsed, currentQuestion, candidateName, router]);
 
   /* -------------------------------------------------------
      CLEANUP
@@ -1170,10 +1196,7 @@ export default function InterviewPage() {
               <button
                 type="submit"
                 disabled={
-                  !hintQuestion.trim() ||
-                  hintLoading ||
-                  ended ||
-                  ending
+                  !hintQuestion.trim() || hintLoading || ended || ending
                 }
                 className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-[#00FF88] py-3 text-xs font-bold text-[#050608] hover:bg-[#00e67a] disabled:cursor-not-allowed disabled:opacity-40"
               >
@@ -1257,9 +1280,7 @@ export default function InterviewPage() {
               </button>
 
               {cameraError && (
-                <p className="mt-2 text-xs text-[#FF7777]">
-                  {cameraError}
-                </p>
+                <p className="mt-2 text-xs text-[#FF7777]">{cameraError}</p>
               )}
             </div>
           </div>
@@ -1302,11 +1323,7 @@ export default function InterviewPage() {
                 className="flex w-full items-center justify-between rounded-xl border border-[#222A34] p-3.5 disabled:opacity-40"
               >
                 <span className="flex items-center gap-3 text-xs font-semibold">
-                  {muted ? (
-                    <VolumeX size={17} />
-                  ) : (
-                    <Volume2 size={17} />
-                  )}
+                  {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
                   Interviewer audio
                 </span>
 
@@ -1367,118 +1384,30 @@ export default function InterviewPage() {
         </aside>
       </section>
 
-      {/* COMPLETION AND SCORECARD */}
+      {/* INTERVIEW ENDING OVERLAY */}
 
-      {ended && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 p-5 backdrop-blur-md">
-          <div className="my-auto w-full max-w-lg rounded-2xl border border-[#222A34] bg-[#0D1118] p-7 text-center">
+      {ending && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-5 backdrop-blur-md">
+          <div className="w-full max-w-md rounded-2xl border border-[#222A34] bg-[#0D1118] p-8 text-center">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-[#00FF88]/20 bg-[#00FF88]/10">
-              <Check size={25} className="text-[#00FF88]" />
+              <LoaderCircle
+                size={26}
+                className="animate-spin text-[#00FF88]"
+              />
             </div>
 
-            <h2 className="mt-5 text-2xl font-bold">
-              Interview completed
+            <h2 className="mt-5 text-xl font-bold">
+              Preparing your analysis
             </h2>
 
             <p className="mt-3 text-sm leading-6 text-[#A1A7B3]">
-              Your interview session has ended.
+              Your interview has ended. We are evaluating your responses and
+              preparing your performance report.
             </p>
 
-            <div className="mt-6 grid grid-cols-2 gap-3">
-              <div className="rounded-xl border border-[#222A34] bg-[#080D14] p-4">
-                <p className="text-xs text-[#707783]">Time spent</p>
-                <p className="mt-2 text-xl font-bold">
-                  {formatTime(elapsed)}
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-[#222A34] bg-[#080D14] p-4">
-                <p className="text-xs text-[#707783]">Responses</p>
-                <p className="mt-2 text-xl font-bold">{submittedCount}</p>
-              </div>
-            </div>
-
-            {evaluationLoading && (
-              <div className="mt-5 flex items-center justify-center gap-3 rounded-xl border border-[#222A34] bg-[#080D14] p-5 text-xs text-[#A1A7B3]">
-                <LoaderCircle
-                  size={17}
-                  className="animate-spin text-[#00FF88]"
-                />
-                Preparing your interview scorecard...
-              </div>
-            )}
-
-            {finalEvaluation && (
-              <div className="mt-5 rounded-xl border border-[#00FF88]/20 bg-[#00FF88]/5 p-5 text-left">
-                {typeof finalEvaluation.score === "number" && (
-                  <div className="flex items-center justify-between">
-                    <p className="text-sm font-semibold text-[#00FF88]">
-                      Overall score
-                    </p>
-
-                    <p className="text-2xl font-bold text-[#00FF88]">
-                      {finalEvaluation.score}/10
-                    </p>
-                  </div>
-                )}
-
-                {(finalEvaluation.overallFeedback ||
-                  finalEvaluation.feedback) && (
-                  <p className="mt-3 text-sm leading-6 text-[#A1A7B3]">
-                    {finalEvaluation.overallFeedback ||
-                      finalEvaluation.feedback}
-                  </p>
-                )}
-
-                {!!finalEvaluation.strengths?.length && (
-                  <div className="mt-4">
-                    <p className="text-xs font-semibold text-[#00FF88]">
-                      Strengths
-                    </p>
-
-                    {finalEvaluation.strengths.map((item, index) => (
-                      <p
-                        key={index}
-                        className="mt-2 text-xs leading-5 text-[#A1A7B3]"
-                      >
-                        + {item}
-                      </p>
-                    ))}
-                  </div>
-                )}
-
-                {!!finalEvaluation.improvements?.length && (
-                  <div className="mt-4">
-                    <p className="text-xs font-semibold text-[#F4B942]">
-                      Areas to improve
-                    </p>
-
-                    {finalEvaluation.improvements.map((item, index) => (
-                      <p
-                        key={index}
-                        className="mt-2 text-xs leading-5 text-[#A1A7B3]"
-                      >
-                        • {item}
-                      </p>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {evaluationError && (
-              <div className="mt-5 rounded-xl border border-[#FF5555]/20 bg-[#FF5555]/5 p-4 text-left text-xs leading-5 text-[#FF9999]">
-                Final evaluation could not be generated: {evaluationError}
-              </div>
-            )}
-
-            <a
-              href="/"
-              className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-[#00FF88] py-3.5 text-sm font-bold text-[#050608]"
-            >
-              Back to homepage
-              <ArrowRight size={16} />
-            </a>
+            <p className="mt-5 text-xs font-semibold tracking-wider text-[#00FF88]">
+              PLEASE WAIT...
+            </p>
           </div>
         </div>
       )}

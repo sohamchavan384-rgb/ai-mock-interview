@@ -31,7 +31,7 @@ const items = [
 
 export default function StatsStrip() {
   return (
-    <section className="relative z-20 mx-auto -mt-16 max-w-7xl px-5 md:px-10">
+    <section className="relative z-20 mx-auto -mt-28 max-w-7xl px-5 md:px-10">
       <div className="grid grid-cols-1 divide-y divide-white/[0.08] overflow-hidden rounded-2xl border border-[#222A34] bg-[#0D1118] sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x lg:divide-y-0">
         {items.map((item) => {
           const Icon = item.icon;
