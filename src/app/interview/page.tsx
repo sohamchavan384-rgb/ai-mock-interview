@@ -9,6 +9,7 @@ import {
   type RefObject,
 } from "react";
 
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 
 import { GoogleGenAI, InteractionWebRTCTransport } from "@google/genai";
@@ -22,7 +23,6 @@ import { TalkingAvatarView } from "@interviewflowai/talking-avatar/react";
 
 import {
   Activity,
-  ArrowRight,
   Camera,
   CameraOff,
   Check,
@@ -985,8 +985,8 @@ export default function InterviewPage() {
       setVoiceStatus("COULD NOT OPEN ANALYSIS");
 
       console.error(
-  "Your interview ended, but the analysis data could not be saved in this browser."
-);
+        "Your interview ended, but the analysis data could not be saved in this browser."
+      );
 
       setEnding(false);
     }
@@ -1024,8 +1024,20 @@ export default function InterviewPage() {
     <main className="min-h-screen overflow-hidden bg-[#050608] text-white">
       <header className="sticky top-0 z-30 border-b border-[#222A34] bg-[#050608]/95 backdrop-blur-xl">
         <div className="mx-auto flex h-[70px] max-w-[1600px] items-center justify-between gap-4 px-4 sm:px-7 lg:px-10">
-          <a href="/" className="text-lg font-bold tracking-[-0.06em]">
-            INTERVIEW<span className="text-[#00FF88]">.AI</span>
+          {/* MOCKER AI BRANDING */}
+          <a href="/" className="flex shrink-0 items-center gap-2">
+            <Image
+              src="/images/logo.png"
+              alt="Mocker AI Logo"
+              width={105}
+              height={105}
+              priority
+              className="h-16 w-16 object-contain"
+            />
+
+            <span className="text-lg font-bold tracking-[-0.06em]">
+              MOCKER <span className="text-[#00FF88]">AI</span>
+            </span>
           </a>
 
           <div className="hidden items-center gap-5 text-xs text-[#A1A7B3] sm:flex">
@@ -1094,9 +1106,7 @@ export default function InterviewPage() {
                       : "bg-[#707783]"
                   }`}
                 />
-                {audioEnabled
-                  ? "INTERVIEWER ONLINE"
-                  : "INTERVIEWER READY"}
+                {audioEnabled ? "INTERVIEWER ONLINE" : "INTERVIEWER READY"}
               </span>
 
               <span className="flex items-center gap-2 text-[10px] text-[#707783]">
@@ -1162,9 +1172,7 @@ export default function InterviewPage() {
           )}
 
           {micError && (
-            <p className="mt-4 text-xs leading-5 text-[#FF7777]">
-              {micError}
-            </p>
+            <p className="mt-4 text-xs leading-5 text-[#FF7777]">{micError}</p>
           )}
         </div>
 
@@ -1195,9 +1203,7 @@ export default function InterviewPage() {
 
               <button
                 type="submit"
-                disabled={
-                  !hintQuestion.trim() || hintLoading || ended || ending
-                }
+                disabled={!hintQuestion.trim() || hintLoading || ended || ending}
                 className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-[#00FF88] py-3 text-xs font-bold text-[#050608] hover:bg-[#00e67a] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {hintLoading ? (
@@ -1298,9 +1304,7 @@ export default function InterviewPage() {
                 onClick={toggleMicrophone}
                 disabled={!audioEnabled || ended || ending}
                 className={`flex w-full items-center justify-between rounded-xl border p-3.5 disabled:opacity-40 ${
-                  recording
-                    ? "border-[#FF5555]/30"
-                    : "border-[#222A34]"
+                  recording ? "border-[#FF5555]/30" : "border-[#222A34]"
                 }`}
               >
                 <span className="flex items-center gap-3 text-xs font-semibold">

@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -32,12 +33,14 @@ type AnalysisData = {
   elapsedSeconds?: number;
   questionCount?: number;
   candidateName?: string;
+  evaluationError?: string;
   error?: string;
 };
 
 function formatTime(seconds: number) {
-  const minutes = Math.floor(seconds / 60);
-  const remaining = seconds % 60;
+  const safeSeconds = Math.max(0, seconds || 0);
+  const minutes = Math.floor(safeSeconds / 60);
+  const remaining = safeSeconds % 60;
 
   return `${String(minutes).padStart(2, "0")}:${String(remaining).padStart(2, "0")}`;
 }
@@ -92,8 +95,10 @@ export default function PerformanceAnalysisPage() {
   }
 
   const evaluation = data.evaluation;
+
   const score =
-    typeof evaluation?.score === "number"
+    typeof evaluation?.score === "number" &&
+    Number.isFinite(evaluation.score)
       ? Math.max(0, Math.min(10, evaluation.score))
       : null;
 
@@ -102,6 +107,10 @@ export default function PerformanceAnalysisPage() {
 
   const history = data.history || [];
 
+  const candidateResponses = history.filter(
+    (item) => item.role === "candidate"
+  );
+
   return (
     <main className="min-h-screen bg-[#050608] px-5 py-8 text-white md:px-10 md:py-12">
       <div className="mx-auto max-w-6xl">
@@ -109,11 +118,19 @@ export default function PerformanceAnalysisPage() {
         {/* HEADER */}
 
         <header className="mb-10 flex flex-wrap items-center justify-between gap-4">
-          <Link
-            href="/"
-            className="text-xl font-bold tracking-[-0.06em]"
-          >
-            INTERVIEW<span className="text-[#00FF88]">.AI</span>
+          <Link href="/" className="flex shrink-0 items-center gap-2">
+            <Image
+              src="/images/logo.png"
+              alt="Mocker AI Logo"
+              width={105}
+              height={105}
+              priority
+              className="h-16 w-16 object-contain"
+            />
+
+            <span className="text-lg font-bold tracking-[-0.06em]">
+              MOCKER <span className="text-[#00FF88]">AI</span>
+            </span>
           </Link>
 
           <Link
@@ -136,11 +153,40 @@ export default function PerformanceAnalysisPage() {
             Performance Analysis
           </h1>
 
+          {data.candidateName && (
+            <p className="mt-3 text-sm text-[#707783]">
+              Interview report for{" "}
+              <span className="font-semibold text-white">
+                {data.candidateName}
+              </span>
+            </p>
+          )}
+
           <p className="mt-4 max-w-2xl text-sm leading-7 text-[#A1A7B3]">
             Review your interview performance, understand your strengths,
             identify weaknesses and discover where you can improve.
           </p>
         </div>
+
+        {/* EVALUATION ERROR */}
+
+        {data.evaluationError && (
+          <div className="mb-7 rounded-xl border border-[#F4B942]/20 bg-[#0D1118] p-5">
+            <div className="flex items-center gap-2 text-sm font-semibold text-[#F4B942]">
+              <AlertCircle size={17} />
+              Evaluation unavailable
+            </div>
+
+            <p className="mt-2 text-sm leading-6 text-[#A1A7B3]">
+              Your interview transcript is available, but the AI evaluation
+              could not be generated.
+            </p>
+
+            <p className="mt-2 text-xs leading-5 text-[#707783]">
+              {data.evaluationError}
+            </p>
+          </div>
+        )}
 
         {/* OVERALL SCORE */}
 
@@ -158,6 +204,7 @@ export default function PerformanceAnalysisPage() {
                   <span className="text-6xl font-bold tracking-tight text-[#00FF88]">
                     {score.toFixed(1)}
                   </span>
+
                   <span className="mb-2 text-lg text-[#707783]">
                     / 10
                   </span>
@@ -201,6 +248,7 @@ export default function PerformanceAnalysisPage() {
           <div className="rounded-2xl border border-[#00FF88]/20 bg-[#0D1118] p-6 md:p-7">
             <div className="flex items-center gap-3">
               <CheckCircle2 size={21} className="text-[#00FF88]" />
+
               <h2 className="text-lg font-semibold">
                 Where You Did Well
               </h2>
@@ -231,6 +279,7 @@ export default function PerformanceAnalysisPage() {
           <div className="rounded-2xl border border-[#F4B942]/20 bg-[#0D1118] p-6 md:p-7">
             <div className="flex items-center gap-3">
               <AlertCircle size={21} className="text-[#F4B942]" />
+
               <h2 className="text-lg font-semibold">
                 Areas to Improve
               </h2>
@@ -264,14 +313,17 @@ export default function PerformanceAnalysisPage() {
         <section className="mt-7 rounded-2xl border border-[#222A34] bg-[#0D1118] p-6 md:p-7">
           <div className="flex items-center gap-3">
             <Clock3 size={19} className="text-[#00FF88]" />
+
             <h2 className="text-lg font-semibold">
               Interview Summary
             </h2>
           </div>
 
           <div className="mt-6 grid grid-cols-2 gap-4 md:grid-cols-3">
+
             <div className="rounded-xl bg-[#080D14] p-4">
               <p className="text-xs text-[#707783]">Duration</p>
+
               <p className="mt-2 text-xl font-bold">
                 {formatTime(data.elapsedSeconds || 0)}
               </p>
@@ -279,17 +331,20 @@ export default function PerformanceAnalysisPage() {
 
             <div className="rounded-xl bg-[#080D14] p-4">
               <p className="text-xs text-[#707783]">Questions asked</p>
+
               <p className="mt-2 text-xl font-bold">
                 {data.questionCount ?? 0}
               </p>
             </div>
 
-            <div className="rounded-xl bg-[#080D14] p-4 col-span-2 md:col-span-1">
+            <div className="col-span-2 rounded-xl bg-[#080D14] p-4 md:col-span-1">
               <p className="text-xs text-[#707783]">Responses received</p>
+
               <p className="mt-2 text-xl font-bold">
-                {history.filter((item) => item.role === "candidate").length}
+                {candidateResponses.length}
               </p>
             </div>
+
           </div>
         </section>
 
@@ -298,6 +353,7 @@ export default function PerformanceAnalysisPage() {
         <section className="mt-7 rounded-2xl border border-[#222A34] bg-[#0D1118] p-6 md:p-7">
           <div className="flex items-center gap-3">
             <MessageSquare size={19} className="text-[#00FF88]" />
+
             <h2 className="text-lg font-semibold">
               Interview Transcript
             </h2>

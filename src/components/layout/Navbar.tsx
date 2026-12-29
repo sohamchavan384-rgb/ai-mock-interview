@@ -3,10 +3,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import {
   Menu,
   X,
-  AudioLines,
   ArrowUpRight,
   Eye,
   EyeOff,
@@ -33,6 +33,7 @@ export default function Navbar() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
+
   const reduceMotion = useReducedMotion();
 
   const closeMenu = () => setMenuOpen(false);
@@ -90,19 +91,24 @@ export default function Navbar() {
       >
         <nav className="relative mx-auto flex max-w-7xl items-center justify-between rounded-2xl border border-white/[0.09] bg-[#0D1118]/90 px-5 py-3 backdrop-blur-xl md:px-7">
 
-          {/* LOGO */}
+          {/* MOCKER AI BRAND */}
           <Link
             href="/"
             onClick={closeMenu}
-            className="flex items-center gap-2.5"
-            aria-label="INTERVIEW.AI Home"
+            className="flex shrink-0 items-center gap-3"
+            aria-label="Mocker AI Home"
           >
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#00FF88]/10 text-[#00FF88]">
-              <AudioLines size={22} strokeWidth={2.2} />
-            </div>
+            <Image
+              src="/images/logo.png"
+              alt="Mocker AI Logo"
+              width={105}
+              height={105}
+              priority
+              className="h-16 w-16 object-contain"
+            />
 
             <span className="text-lg font-bold tracking-tight text-white">
-              INTERVIEW<span className="text-[#00FF88]">.AI</span>
+              MOCKER <span className="text-[#00FF88]">AI</span>
             </span>
           </Link>
 
@@ -140,7 +146,6 @@ export default function Navbar() {
             >
               Sign Up
             </button>
-
           </div>
 
           {/* MOBILE MENU BUTTON */}
@@ -193,7 +198,6 @@ export default function Navbar() {
                 >
                   Sign Up
                 </button>
-
               </div>
             </motion.div>
           )}
@@ -231,9 +235,13 @@ export default function Navbar() {
 
             {/* MODAL BRAND */}
             <div className="mb-7 flex flex-col items-center text-center">
-              <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#00FF88]/20 bg-[#00FF88]/10 text-[#00FF88]">
-                <AudioLines size={28} />
-              </div>
+              <Image
+                src="/images/logo.png"
+                alt="Mocker AI Logo"
+                width={64}
+                height={64}
+                className="mb-4 h-16 w-16 object-contain"
+              />
 
               <h2
                 id="auth-title"
