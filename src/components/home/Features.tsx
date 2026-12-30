@@ -13,9 +13,9 @@ const features = [
   {
     icon: Bot,
     number: "01",
-    title: "AI Mock Interviews",
+    title: "Multilingual Support",
     description:
-      "Practice with an intelligent interviewer that asks realistic, role-specific questions.",
+      "Practice interviews in multiple languages and communicate confidently in the language you're most comfortable with.",
   },
   {
     icon: GitBranch,

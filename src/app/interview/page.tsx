@@ -1,3 +1,4 @@
+
 "use client";
 
 import {
@@ -56,6 +57,20 @@ type HistoryItem = {
   text: string;
 };
 
+type TranscriptEntry = {
+  id: string;
+  role: "interviewer" | "candidate";
+  text: string;
+  active: boolean;
+};
+
+type ActiveTranscript = {
+  id: string;
+  role: "interviewer" | "candidate";
+  committedText: string;
+  interimText: string;
+};
+
 type FinalEvaluation = {
   score?: number;
   feedback?: string;
@@ -73,37 +88,7 @@ type LiveSession = {
   };
 };
 
-const initialQuestions: InterviewQuestion[] = [
-  {
-    category: "Introduction",
-    difficulty: "Easy",
-    question: "Tell me about yourself and walk me through your background.",
-    guidance: "Cover your education, experience, skills, and career interests.",
-  },
-  {
-    category: "Behavioural",
-    difficulty: "Medium",
-    question:
-      "Tell me about a challenging situation you faced and how you handled it.",
-    guidance:
-      "Consider using the STAR method: Situation, Task, Action, Result.",
-  },
-  {
-    category: "Problem Solving",
-    difficulty: "Medium",
-    question:
-      "How do you approach a problem when you don't immediately know the solution?",
-    guidance:
-      "Explain how you break down problems and evaluate possible solutions.",
-  },
-  {
-    category: "Career Goals",
-    difficulty: "Easy",
-    question:
-      "Where do you see yourself professionally in the next three to five years?",
-    guidance: "Connect your goals with the skills you want to develop.",
-  },
-];
+const initialQuestions: InterviewQuestion[] = [];
 
 /* =========================================================
    AVATAR STAGE
@@ -272,11 +257,6 @@ function formatTime(seconds: number) {
   return `${String(minutes).padStart(2, "0")}:${String(remaining).padStart(2, "0")}`;
 }
 
-function getEventText(event: Record<string, unknown>) {
-  const value = event.delta ?? event.text ?? event.transcript;
-  return typeof value === "string" ? value : "";
-}
-
 function getEventType(event: Record<string, unknown>) {
   return String(event.event_type ?? event.type ?? "");
 }
@@ -317,7 +297,11 @@ export default function InterviewPage() {
   const [ended, setEnded] = useState(false);
   const [ending, setEnding] = useState(false);
   const [submittedCount, setSubmittedCount] = useState(0);
-  const [liveCaption, setLiveCaption] = useState("");
+
+  // Finalized transcript entries plus the currently updating utterances.
+  const [transcriptEntries, setTranscriptEntries] = useState<
+    TranscriptEntry[]
+  >([]);
 
   const [hintQuestion, setHintQuestion] = useState("");
   const [hint, setHint] = useState("");
@@ -338,12 +322,85 @@ export default function InterviewPage() {
   const historyRef = useRef<HistoryItem[]>([]);
   const receiveActive = useRef(false);
   const endingRef = useRef(false);
-  const outputTranscriptRef = useRef("");
-  const inputTranscriptRef = useRef("");
+
+  // Active utterances are keyed by Gemini's transcript_id.
+  const activeTranscriptsRef = useRef<Map<string, ActiveTranscript>>(
+    new Map()
+  );
+
+  // Used to wait for the receiver to finish during interview shutdown.
+  const receiveTaskRef = useRef<Promise<void> | null>(null);
 
   const addHistory = useCallback((item: HistoryItem) => {
     historyRef.current = [...historyRef.current, item];
   }, []);
+
+  /* -------------------------------------------------------
+     COMMIT ONE TRANSCRIPT
+  ------------------------------------------------------- */
+
+  const commitTranscript = useCallback(
+    (active: ActiveTranscript) => {
+      const text = `${active.committedText}${active.interimText}`.trim();
+
+      if (!text) return;
+
+      // Add the utterance to the evaluation history exactly once.
+      addHistory({
+        role: active.role,
+        text,
+      });
+
+      // Mark the visible transcript entry as finalized.
+      setTranscriptEntries((previous) =>
+        previous.map((entry) =>
+          entry.id === active.id
+            ? {
+                ...entry,
+                text,
+                active: false,
+              }
+            : entry
+        )
+      );
+
+      if (active.role === "candidate") {
+        setSubmittedCount((count) => count + 1);
+      } else {
+        // Keep the existing question counter behavior.
+        setQuestions((previous) => {
+          const next = [
+            ...previous,
+            {
+              category: "Adaptive Interview",
+              difficulty: "Adaptive",
+              question: text,
+              guidance:
+                "Respond naturally. Use specific examples where relevant.",
+            },
+          ];
+
+          setCurrentQuestion(next.length - 1);
+          return next;
+        });
+      }
+    },
+    [addHistory]
+  );
+
+  /* -------------------------------------------------------
+     FINALIZE ANY REMAINING TRANSCRIPTS
+  ------------------------------------------------------- */
+
+  const finalizeActiveTranscripts = useCallback(() => {
+    const activeItems = Array.from(activeTranscriptsRef.current.values());
+
+    activeTranscriptsRef.current.clear();
+
+    for (const active of activeItems) {
+      commitTranscript(active);
+    }
+  }, [commitTranscript]);
 
   /* -------------------------------------------------------
      TIMER
@@ -379,97 +436,170 @@ export default function InterviewPage() {
 
       const event = rawEvent as Record<string, unknown>;
       const type = getEventType(event);
-      const text = getEventText(event);
+
+      /*
+       * Gemini Interactions API transcript events use the same
+       * output.transcript.* event family for both speakers.
+       *
+       * The "source" field on transcript.start identifies:
+       *   user  = candidate
+       *   model = interviewer
+       *
+       * transcript_id identifies the utterance.
+       */
 
       if (type.includes("output.transcript.start")) {
-        outputTranscriptRef.current = "";
-        setSpeaking(true);
-        setProcessing(false);
-        setVoiceStatus("INTERVIEWER SPEAKING");
-      }
+        const transcriptId =
+          typeof event.transcript_id === "string"
+            ? event.transcript_id
+            : "";
 
-      if (
-        type.includes("output.transcript.delta") ||
-        type.includes("output.transcription.delta")
-      ) {
-        if (text) {
-          outputTranscriptRef.current += text;
-          setLiveCaption(outputTranscriptRef.current);
+        const source =
+          typeof event.source === "string" ? event.source : "";
+
+        if (!transcriptId) {
+          console.warn("Transcript start event did not include transcript_id.");
+          return;
         }
 
-        setSpeaking(true);
-        setProcessing(false);
-      }
+        const role: HistoryItem["role"] =
+          source === "user"
+            ? "candidate"
+            : source === "model"
+              ? "interviewer"
+              : "interviewer";
 
-      if (
-        type.includes("output.transcript.stop") ||
-        type.includes("output.transcription.stop")
-      ) {
-        const transcript = outputTranscriptRef.current.trim();
+        const active: ActiveTranscript = {
+          id: transcriptId,
+          role,
+          committedText: "",
+          interimText: "",
+        };
 
-        setSpeaking(false);
-        setVoiceStatus("LISTENING FOR YOUR RESPONSE");
+        activeTranscriptsRef.current.set(transcriptId, active);
 
-        if (transcript) {
-          addHistory({
-            role: "interviewer",
-            text: transcript,
-          });
+        setTranscriptEntries((previous) => [
+          ...previous,
+          {
+            id: transcriptId,
+            role,
+            text: "",
+            active: true,
+          },
+        ]);
 
-          setQuestions((previous) => {
-            const next = [
-              ...previous,
-              {
-                category: "Adaptive Interview",
-                difficulty: "Adaptive",
-                question: transcript,
-                guidance:
-                  "Respond naturally. Use specific examples where relevant.",
-              },
-            ];
-
-            setCurrentQuestion(next.length - 1);
-            return next;
-          });
+        if (role === "interviewer") {
+          setSpeaking(true);
+          setProcessing(false);
+          setVoiceStatus("INTERVIEWER SPEAKING");
+        } else {
+          setVoiceStatus("TRANSCRIBING YOUR RESPONSE");
         }
+
+        return;
       }
 
-      if (
-        type.includes("input.transcript.start") ||
-        type.includes("input.transcription.start")
-      ) {
-        inputTranscriptRef.current = "";
-      }
+      if (type.includes("output.transcript.delta")) {
+        const transcriptId =
+          typeof event.transcript_id === "string"
+            ? event.transcript_id
+            : "";
 
-      if (
-        type.includes("input.transcript.delta") ||
-        type.includes("input.transcription.delta")
-      ) {
-        if (text) {
-          inputTranscriptRef.current += text;
-          setLiveCaption(inputTranscriptRef.current);
+        if (!transcriptId) return;
+
+        const active = activeTranscriptsRef.current.get(transcriptId);
+
+        if (!active) return;
+
+        const deltaText =
+          typeof event.text === "string" ? event.text : "";
+
+        const transcriptionType =
+          typeof event.transcription_type === "string"
+            ? event.transcription_type.toLowerCase()
+            : "";
+
+        /*
+         * Interim text represents the current unfinished tail.
+         * Replace it rather than appending it, so repeated interim
+         * updates do not duplicate words.
+         *
+         * Final deltas are incremental and are appended to the
+         * committed portion of the utterance.
+         */
+        if (
+          transcriptionType.includes("interim") ||
+          transcriptionType.includes("partial")
+        ) {
+          active.interimText = deltaText;
+        } else if (deltaText) {
+          active.committedText += deltaText;
+          active.interimText = "";
         }
+
+        const visibleText =
+          active.committedText + active.interimText;
+
+        setTranscriptEntries((previous) =>
+          previous.map((entry) =>
+            entry.id === transcriptId
+              ? {
+                  ...entry,
+                  text: visibleText,
+                  active: true,
+                }
+              : entry
+          )
+        );
+
+        if (active.role === "interviewer") {
+          setSpeaking(true);
+          setProcessing(false);
+          setVoiceStatus("INTERVIEWER SPEAKING");
+        } else {
+          setVoiceStatus("TRANSCRIBING YOUR RESPONSE");
+        }
+
+        return;
       }
 
-      if (
-        type.includes("input.transcript.stop") ||
-        type.includes("input.transcription.stop")
-      ) {
-        const transcript = inputTranscriptRef.current.trim();
+      if (type.includes("output.transcript.stop")) {
+        const transcriptId =
+          typeof event.transcript_id === "string"
+            ? event.transcript_id
+            : "";
 
-        if (transcript) {
-          addHistory({
-            role: "candidate",
-            text: transcript,
-          });
+        if (!transcriptId) return;
 
-          setSubmittedCount((count) => count + 1);
+        const active = activeTranscriptsRef.current.get(transcriptId);
+
+        // Ignore duplicate stop events.
+        if (!active) return;
+
+        activeTranscriptsRef.current.delete(transcriptId);
+
+        commitTranscript(active);
+
+        if (active.role === "interviewer") {
+          setSpeaking(false);
+          setVoiceStatus("LISTENING FOR YOUR RESPONSE");
+        } else {
+          setVoiceStatus("CONNECTED");
         }
+
+        return;
       }
 
       if (type.includes("output.interrupted")) {
         setSpeaking(false);
         setVoiceStatus("LISTENING FOR YOUR RESPONSE");
+
+        /*
+         * Do not discard the current model transcript here.
+         * A corresponding transcript.stop event may still arrive.
+         * Any unfinished utterance is handled during finalization.
+         */
+        return;
       }
 
       if (type.includes("interaction.requires_reconnection")) {
@@ -477,6 +607,7 @@ export default function InterviewPage() {
         setVoiceError(
           "The connection needs to be restored. Please restart the interviewer."
         );
+        return;
       }
 
       if (type.includes("error")) {
@@ -488,6 +619,7 @@ export default function InterviewPage() {
         setVoiceError(message);
         setVoiceStatus("CONNECTION ERROR");
         setProcessing(false);
+        return;
       }
 
       if (type.includes("interaction.completed")) {
@@ -495,7 +627,7 @@ export default function InterviewPage() {
         setVoiceStatus("INTERVIEW COMPLETED");
       }
     },
-    [addHistory]
+    [commitTranscript]
   );
 
   /* -------------------------------------------------------
@@ -565,6 +697,10 @@ export default function InterviewPage() {
 
       const tokenResponse = await fetch("/api/interview/token", {
         method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ candidateName: name }),
       });
 
       const tokenData = await tokenResponse.json();
@@ -649,7 +785,9 @@ export default function InterviewPage() {
 
       await avatarRef.current.attachStream(avatarAudioStream);
 
-      void receiveLiveEvents(session);
+      const receiverTask = receiveLiveEvents(session);
+      receiveTaskRef.current = receiverTask;
+      void receiverTask;
 
       setAudioEnabled(true);
       setRecording(true);
@@ -660,7 +798,7 @@ export default function InterviewPage() {
       setProcessing(true);
 
       await session.send(
-        `Begin the mock interview now. The candidate's name is ${name}. Greet ${name} naturally by name, introduce yourself briefly as the interviewer, and ask the first introductory interview question: "Tell me about yourself and walk me through your background." Use the candidate's name naturally, but do not repeat it excessively. Speak professionally and conversationally, then stop and wait for the candidate's response.`
+        `Start the interview now. Follow your opening instructions exactly. Greet ${name} by name, welcome them to Mocker AI, and ask this single combined question: "Could you briefly introduce yourself, tell me about your educational background, skills and experience, and share which job role you're applying for?" Do not ask any additional questions in this first response. Then stop speaking and wait for the candidate's answer.`
       );
     } catch (error) {
       console.error("Interview startup error:", error);
@@ -670,6 +808,7 @@ export default function InterviewPage() {
       micStream.current = null;
       sessionRef.current = null;
       transportRef.current = null;
+      receiveTaskRef.current = null;
 
       try {
         avatarRef.current?.detachStream();
@@ -873,10 +1012,47 @@ export default function InterviewPage() {
 
     const session = sessionRef.current;
 
-    // Capture the transcript before closing the live session.
+    /*
+     * Important:
+     * Do not snapshot history yet.
+     *
+     * Gemini may still have transcript.stop events waiting in
+     * the receive stream. Complete the session and give the
+     * receiver a short opportunity to process those events first.
+     */
+
+    if (session) {
+      try {
+        await Promise.race([
+          session.complete(),
+          wait(2500),
+        ]);
+      } catch (error) {
+        console.warn("Session completion warning:", error);
+      }
+
+      // Allow the async event receiver to process its final events.
+      try {
+        await Promise.race([
+          receiveTaskRef.current ?? Promise.resolve(),
+          wait(1000),
+        ]);
+      } catch (error) {
+        console.warn("Transcript receiver shutdown warning:", error);
+      }
+    }
+
+    /*
+     * Finalize any remaining utterances.
+     * This preserves usable partial text if a stop event did
+     * not arrive before the connection closed.
+     */
+    finalizeActiveTranscripts();
+
+    // Capture the transcript only after finalization.
     const completeHistory = [...historyRef.current];
 
-    // Stop local media.
+    // Stop local media after the final transcript has been collected.
     micStream.current?.getTracks().forEach((track) => track.stop());
     cameraStream.current?.getTracks().forEach((track) => track.stop());
 
@@ -893,17 +1069,7 @@ export default function InterviewPage() {
     setRecording(false);
     setCameraEnabled(false);
     setAudioEnabled(false);
-
     setEnded(true);
-
-    // Complete the live session with a short timeout.
-    if (session) {
-      try {
-        await Promise.race([session.complete(), wait(1500)]);
-      } catch (error) {
-        console.warn("Session completion warning:", error);
-      }
-    }
 
     // Clean up avatar and connection references.
     try {
@@ -914,6 +1080,7 @@ export default function InterviewPage() {
 
     sessionRef.current = null;
     transportRef.current = null;
+    receiveTaskRef.current = null;
 
     if (audioElementRef.current) {
       audioElementRef.current.pause();
@@ -977,20 +1144,21 @@ export default function InterviewPage() {
         })
       );
 
-      // Navigate to the separate analysis page.
       router.push("/interview/analysis");
     } catch (error) {
       console.error("Could not save interview analysis:", error);
 
       setVoiceStatus("COULD NOT OPEN ANALYSIS");
-
-      console.error(
-        "Your interview ended, but the analysis data could not be saved in this browser."
-      );
-
       setEnding(false);
     }
-  }, [ended, elapsed, currentQuestion, candidateName, router]);
+  }, [
+    ended,
+    elapsed,
+    currentQuestion,
+    candidateName,
+    router,
+    finalizeActiveTranscripts,
+  ]);
 
   /* -------------------------------------------------------
      CLEANUP
@@ -1024,7 +1192,6 @@ export default function InterviewPage() {
     <main className="min-h-screen overflow-hidden bg-[#050608] text-white">
       <header className="sticky top-0 z-30 border-b border-[#222A34] bg-[#050608]/95 backdrop-blur-xl">
         <div className="mx-auto flex h-[70px] max-w-[1600px] items-center justify-between gap-4 px-4 sm:px-7 lg:px-10">
-          {/* MOCKER AI BRANDING */}
           <a href="/" className="flex shrink-0 items-center gap-2">
             <Image
               src="/images/logo.png"
@@ -1160,14 +1327,85 @@ export default function InterviewPage() {
             </div>
           )}
 
-          {liveCaption && captionsEnabled && (
-            <div className="mt-5 rounded-xl border border-[#222A34] bg-[#0D1118] p-4">
-              <p className="mb-2 text-[10px] font-bold tracking-widest text-[#00FF88]">
-                LIVE CONVERSATION
-              </p>
-              <p className="text-sm leading-6 text-[#A1A7B3]">
-                {liveCaption}
-              </p>
+          {/* LIVE TRANSCRIPT PANEL */}
+
+          {captionsEnabled && (
+            <div className="mt-5 overflow-hidden rounded-xl border border-[#222A34] bg-[#0D1118]">
+              <div className="flex items-center justify-between border-b border-[#222A34] px-4 py-3">
+                <div className="flex items-center gap-2">
+                  <Activity size={14} className="text-[#00FF88]" />
+                  <p className="text-[10px] font-bold tracking-widest text-[#00FF88]">
+                    LIVE TRANSCRIPT
+                  </p>
+                </div>
+
+                <span className="text-[10px] text-[#707783]">
+                  {transcriptEntries.length} UTTERANCES
+                </span>
+              </div>
+
+              <div className="max-h-[420px] space-y-4 overflow-y-auto p-4">
+                {transcriptEntries.length === 0 ? (
+                  <div className="py-8 text-center">
+                    <p className="text-xs font-medium text-[#A1A7B3]">
+                      Your conversation will appear here.
+                    </p>
+                    <p className="mt-2 text-[11px] text-[#707783]">
+                      Both your responses and the AI interviewer&apos;s
+                      questions will be transcribed.
+                    </p>
+                  </div>
+                ) : (
+                  transcriptEntries.map((entry) => (
+                    <div
+                      key={entry.id}
+                      className={`rounded-xl border p-3 ${
+                        entry.role === "interviewer"
+                          ? "border-[#00FF88]/15 bg-[#00FF88]/[0.035]"
+                          : "border-[#3478FF]/20 bg-[#3478FF]/[0.04]"
+                      }`}
+                    >
+                      <div className="mb-2 flex items-center justify-between gap-3">
+                        <span
+                          className={`text-[10px] font-bold tracking-wider ${
+                            entry.role === "interviewer"
+                              ? "text-[#00FF88]"
+                              : "text-[#78A9FF]"
+                          }`}
+                        >
+                          {entry.role === "interviewer"
+                            ? "MOCKER AI"
+                            : candidateName.trim().toUpperCase() || "YOU"}
+                        </span>
+
+                        {entry.active && (
+                          <span className="flex items-center gap-1.5 text-[9px] font-semibold tracking-wider text-[#A1A7B3]">
+                            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#00FF88]" />
+                            LIVE
+                          </span>
+                        )}
+
+                        {!entry.active && (
+                          <span className="text-[9px] text-[#707783]">
+                            FINAL
+                          </span>
+                        )}
+                      </div>
+
+                      <p className="whitespace-pre-wrap text-sm leading-6 text-[#C1C7D0]">
+                        {entry.text || (
+                          <span className="italic text-[#707783]">
+                            Transcribing...
+                          </span>
+                        )}
+                        {entry.active && (
+                          <span className="ml-1 inline-block h-3 w-1 animate-pulse rounded-sm bg-[#00FF88]" />
+                        )}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </div>
             </div>
           )}
 
