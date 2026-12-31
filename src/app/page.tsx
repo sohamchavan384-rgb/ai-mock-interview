@@ -6,6 +6,7 @@ import Reveal from "@/components/layout/Reveal";
 import Hero from "@/components/home/Hero";
 import StatsStrip from "@/components/home/StatsStrip";
 import Features from "@/components/home/Features";
+import AboutLogo from "@/components/home/AboutLogo";
 import HowItWorks from "@/components/home/HowItWorks";
 import FinalCTA from "@/components/home/FinalCTA";
 
@@ -22,6 +23,8 @@ export default function HomePage() {
 
       <Features />
 
+      <AboutLogo />
+      
       <HowItWorks />
 
       <Reveal>
