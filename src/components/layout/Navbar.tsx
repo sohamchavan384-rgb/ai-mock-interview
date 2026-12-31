@@ -87,11 +87,10 @@ export default function Navbar() {
           duration: reduceMotion ? 0 : 0.7,
           ease: "easeOut",
         }}
-        className="fixed top-0 z-50 w-full px-4 pt-4"
+        className="fixed top-0 z-50 w-full px-4 pt-4 sm:px-6"
       >
-        <nav className="relative mx-auto flex max-w-7xl items-center justify-between rounded-2xl border border-white/[0.09] bg-[#0D1118]/90 px-5 py-3 backdrop-blur-xl md:px-7">
-
-          {/* MOCKER AI BRAND */}
+        <nav className="relative mx-auto flex max-w-7xl items-center justify-between rounded-2xl bg-transparent px-4 py-2.5 sm:px-6 md:rounded-full md:px-7">
+          {/* BRAND */}
           <Link
             href="/"
             onClick={closeMenu}
@@ -107,34 +106,36 @@ export default function Navbar() {
               className="h-16 w-16 object-contain"
             />
 
-            <span className="text-lg font-bold tracking-tight text-white">
+            <span className="whitespace-nowrap text-lg font-bold tracking-tight text-white">
               MOCKER <span className="text-[#00FF88]">AI</span>
             </span>
           </Link>
 
-          {/* DESKTOP NAVIGATION */}
-          <div className="hidden items-center gap-8 md:flex">
-            {links.map((link) => (
-              <Link
-                key={link.label}
-                href={link.href}
-                className={`text-sm transition-colors duration-200 ${
-                  link.label === "Home"
-                    ? "font-semibold text-[#00FF88]"
-                    : "text-[#A1A7B3] hover:text-white"
-                }`}
-              >
-                {link.label}
-              </Link>
-            ))}
+          {/* DESKTOP PILL NAVIGATION */}
+          <div className="absolute left-1/2 hidden -translate-x-1/2 md:block">
+            <div className="flex h-[42px] w-[397px] items-center justify-between rounded-full border border-[#222A34] bg-[#0D1118] p-[4px] shadow-[0_4px_16px_rgba(0,0,0,0.2)]">
+              {links.map((link) => (
+                <Link
+                  key={link.label}
+                  href={link.href}
+                  className={`flex h-full items-center justify-center whitespace-nowrap rounded-full px-3 text-[13px] font-medium transition-all duration-200 ${
+                    link.label === "Home"
+                      ? "bg-[#1A2523] text-[#00FF88] shadow-[0_2px_8px_rgba(0,0,0,0.3)]"
+                      : "text-[#A1A7B3] hover:bg-[#121923] hover:text-white"
+                  }`}
+                >
+                  {link.label}
+                </Link>
+              ))}
+            </div>
           </div>
 
-          {/* DESKTOP ACTIONS */}
-          <div className="hidden items-center gap-4 md:flex">
+          {/* DESKTOP AUTH ACTIONS */}
+          <div className="hidden shrink-0 items-center gap-5 md:flex">
             <button
               type="button"
               onClick={() => openAuth("login")}
-              className="text-sm font-medium text-[#A1A7B3] transition hover:text-white"
+              className="text-[13px] font-medium text-[#A1A7B3] transition-colors duration-200 hover:text-white"
             >
               Log In
             </button>
@@ -142,7 +143,7 @@ export default function Navbar() {
             <button
               type="button"
               onClick={() => openAuth("signup")}
-              className="rounded-full border border-[#00FF88]/40 px-5 py-2.5 text-sm font-semibold text-[#00FF88] transition hover:bg-[#00FF88]/10"
+              className="rounded-full border border-[#00FF88]/40 bg-[#00FF88]/[0.06] px-5 py-2 text-[13px] font-semibold text-[#00FF88] transition-all duration-200 hover:border-[#00FF88] hover:bg-[#00FF88]/[0.12]"
             >
               Sign Up
             </button>
@@ -152,12 +153,12 @@ export default function Navbar() {
           <button
             type="button"
             onClick={() => setMenuOpen((open) => !open)}
-            className="rounded-lg p-1 text-white transition hover:text-[#00FF88] md:hidden"
+            className="rounded-xl border border-[#222A34] bg-[#0D1118] p-2 text-white transition-colors hover:border-[#00FF88]/40 hover:text-[#00FF88] md:hidden"
             aria-label={menuOpen ? "Close menu" : "Open menu"}
             aria-expanded={menuOpen}
             aria-controls="mobile-navigation"
           >
-            {menuOpen ? <X size={24} /> : <Menu size={24} />}
+            {menuOpen ? <X size={21} /> : <Menu size={21} />}
           </button>
 
           {/* MOBILE MENU */}
@@ -167,26 +168,32 @@ export default function Navbar() {
               initial={reduceMotion ? false : { opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: reduceMotion ? 0 : 0.2 }}
-              className="absolute left-0 right-0 top-[calc(100%+10px)] rounded-2xl border border-white/10 bg-[#0D1118] p-5 shadow-2xl md:hidden"
+              className="absolute left-0 right-0 top-[calc(100%+10px)] rounded-2xl border border-[#222A34] bg-[#0D1118] p-5 shadow-[0_15px_45px_rgba(0,0,0,0.5)] backdrop-blur-xl md:hidden"
             >
-              <div className="flex flex-col gap-5">
+              <div className="flex flex-col gap-2">
+                {/* MOBILE NAVIGATION LINKS */}
                 {links.map((link) => (
                   <Link
                     key={link.label}
                     href={link.href}
                     onClick={closeMenu}
-                    className="text-sm text-[#A1A7B3] transition hover:text-[#00FF88]"
+                    className={`rounded-xl px-4 py-3 text-sm font-medium transition-colors ${
+                      link.label === "Home"
+                        ? "bg-[#121923] text-[#00FF88]"
+                        : "text-[#A1A7B3] hover:bg-[#121923] hover:text-white"
+                    }`}
                   >
                     {link.label}
                   </Link>
                 ))}
 
-                <div className="h-px bg-white/10" />
+                <div className="my-3 h-px bg-[#222A34]" />
 
+                {/* MOBILE AUTH ACTIONS */}
                 <button
                   type="button"
                   onClick={() => openAuth("login")}
-                  className="text-left text-sm text-white transition hover:text-[#00FF88]"
+                  className="rounded-xl px-4 py-3 text-left text-sm font-medium text-[#A1A7B3] transition-colors hover:bg-[#121923] hover:text-white"
                 >
                   Log In
                 </button>
@@ -194,7 +201,7 @@ export default function Navbar() {
                 <button
                   type="button"
                   onClick={() => openAuth("signup")}
-                  className="rounded-full border border-[#00FF88]/40 py-3 text-sm font-semibold text-[#00FF88] transition hover:bg-[#00FF88]/10"
+                  className="rounded-xl border border-[#00FF88]/40 bg-[#00FF88]/[0.06] py-3 text-center text-sm font-semibold text-[#00FF88] transition-colors hover:bg-[#00FF88]/[0.12]"
                 >
                   Sign Up
                 </button>
@@ -307,6 +314,7 @@ export default function Navbar() {
 
                 <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-[#080C12] px-4 transition focus-within:border-[#00FF88]/60">
                   <LockKeyhole size={18} className="shrink-0 text-[#00FF88]" />
+
                   <input
                     type={showPassword ? "text" : "password"}
                     value={password}
@@ -347,6 +355,7 @@ export default function Navbar() {
                 className="group flex w-full items-center justify-center gap-2 rounded-xl bg-[#00FF88] py-3.5 text-sm font-bold text-[#050608] transition hover:bg-[#00e67a]"
               >
                 {authMode === "login" ? "Log In" : "Create Account"}
+
                 <ArrowUpRight
                   size={17}
                   className="transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
@@ -359,6 +368,7 @@ export default function Navbar() {
               {authMode === "login"
                 ? "Don't have an account?"
                 : "Already have an account?"}{" "}
+
               <button
                 type="button"
                 onClick={() =>
